@@ -1,12 +1,15 @@
-"""Persistence, ridge and LSTM baselines with run-wise splits."""
-import re
+"""Baselines and models with run-wise splits.
+Usage: python src/train.py [lstm|tsmixer] [training seed]"""
+import re, sys
 from pathlib import Path
 import numpy as np, pandas as pd, torch
 from torch import nn
 from sklearn.linear_model import Ridge
 from config import *
 
-torch.manual_seed(0)
+MODEL = sys.argv[1] if len(sys.argv) > 1 else "lstm"
+RUN_SEED = int(sys.argv[2]) if len(sys.argv) > 2 else 0
+torch.manual_seed(RUN_SEED)
 COLS = INPUTS + TARGETS          # past loads are inputs too
 NT = len(TARGETS)
 
@@ -60,8 +63,30 @@ class LSTM(nn.Module):
         out = self.head(self.rnn(x)[0][:, -1]).view(-1, HORIZON, NT)
         return out + x[:, -1:, -NT:]     # predict the change from the last value
 
+class MixerBlock(nn.Module):
+    def __init__(self, hidden=64, drop=0.1):
+        super().__init__()
+        n = len(COLS)
+        self.n1, self.n2 = nn.LayerNorm(n), nn.LayerNorm(n)
+        self.time = nn.Sequential(nn.Linear(LOOKBACK, LOOKBACK), nn.ReLU(), nn.Dropout(drop))
+        self.feat = nn.Sequential(nn.Linear(n, hidden), nn.ReLU(), nn.Dropout(drop),
+                                  nn.Linear(hidden, n), nn.Dropout(drop))
+    def forward(self, x):
+        x = x + self.time(self.n1(x).transpose(1, 2)).transpose(1, 2)   # mix across time
+        return x + self.feat(self.n2(x))                                # mix across variables
+
+class TSMixer(nn.Module):
+    def __init__(self, blocks=2):
+        super().__init__()
+        self.blocks = nn.Sequential(*[MixerBlock() for _ in range(blocks)])
+        self.time_out = nn.Linear(LOOKBACK, HORIZON)
+        self.feat_out = nn.Linear(len(COLS), NT)
+    def forward(self, x):
+        h = self.time_out(self.blocks(x).transpose(1, 2)).transpose(1, 2)
+        return self.feat_out(h) + x[:, -1:, -NT:]
+
 dev = "cuda" if torch.cuda.is_available() else "cpu"
-model = LSTM().to(dev)
+model = {"lstm": LSTM, "tsmixer": TSMixer}[MODEL]().to(dev)
 opt = torch.optim.Adam(model.parameters(), 1e-3)
 
 def predict(X):
@@ -82,10 +107,10 @@ for epoch in range(50):
     print(f"epoch {epoch} val_mse {val:.4f}")
     if val < best:
         best, wait = val, 0
-        torch.save(model.state_dict(), "lstm.pt")
+        torch.save(model.state_dict(), f"{MODEL}_{RUN_SEED}.pt")
     else:
         wait += 1
         if wait == 6:
             break
-model.load_state_dict(torch.load("lstm.pt"))
-report("lstm", predict)
+model.load_state_dict(torch.load(f"{MODEL}_{RUN_SEED}.pt"))
+report(MODEL, predict)
