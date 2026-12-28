@@ -1,0 +1,5 @@
+.venv/
+openfast/
+__pycache__/
+*.pt
+*.zip
