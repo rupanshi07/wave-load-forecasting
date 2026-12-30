@@ -1,5 +1,6 @@
 """Baselines and models with run-wise splits.
-Usage: python src/train.py [lstm|tsmixer] [training seed]"""
+Usage: python src/train.py [lstm|tsmixer] [training seed] [mse|spec|wave|both]
+Without the last argument, training is as before (shuffled batches, MSE)."""
 import json, os, re, sys
 from pathlib import Path
 import numpy as np, pandas as pd, torch
@@ -10,6 +11,8 @@ from config import *
 MODEL = sys.argv[1] if len(sys.argv) > 1 else "lstm"
 RUN_SEED = int(sys.argv[2]) if len(sys.argv) > 2 else 0
 torch.manual_seed(RUN_SEED)
+LOSS = sys.argv[3] if len(sys.argv) > 3 else None
+SEG = 256            # consecutive windows, 1 s apart, used for the spectra
 TUNE = "TUNE" in os.environ        # tuning: validation only, test data is never scored
 if TUNE:
     CFG = json.loads(os.environ["TUNE"])
@@ -110,23 +113,69 @@ def predict(X):
         return np.concatenate([model(torch.from_numpy(X[i:i + 512]).to(dev)).cpu().numpy()
                                for i in range(0, len(X), 512)])
 
+def future_wave(names):          # wave elevation at the predicted times, training loss only
+    W = []
+    for n in names:
+        a = ((runs[n][COLS].values - mu) / sd).astype("float32")[:, 0]
+        for i in range(0, len(a) - LOOKBACK - HORIZON + 1, STRIDE):
+            W.append(a[i + LOOKBACK:i + LOOKBACK + HORIZON])
+    return np.stack(W)
+
+def penalties(pred, true, wave):
+    # dim 0 is time (1 s steps); each lead time and target is its own long series
+    P, T = torch.fft.rfft(pred, dim=0, norm="ortho"), torch.fft.rfft(true, dim=0, norm="ortho")
+    W = torch.fft.rfft(wave, dim=0, norm="ortho").unsqueeze(-1)
+    spec = ((P.abs() - T.abs()) ** 2).mean()
+    cross = ((W.conj() * (P - T)).abs() ** 2).mean() / (W.abs() ** 2).mean()
+    return spec, cross
+
+def batches():
+    if LOSS is None:
+        for idx in torch.randperm(len(Xtr)).split(128):
+            yield idx.numpy()
+    else:                                # unbroken segments that never cross two runs
+        per = len(Xtr) // len(split["train"])
+        for _ in range(len(Xtr) // SEG):
+            r = int(torch.randint(len(split["train"]), ()))
+            start = r * per + int(torch.randint(per - SEG + 1, ()))
+            yield np.arange(start, start + SEG)
+
+Wtr = future_wave(split["train"]) if LOSS else None
 best, wait = np.inf, 0
 for epoch in range(150):
     model.train()
-    for idx in torch.randperm(len(Xtr)).split(128):
-        x, y = torch.from_numpy(Xtr[idx.numpy()]).to(dev), torch.from_numpy(Ytr[idx.numpy()]).to(dev)
+    for idx in batches():
+        x, y = torch.from_numpy(Xtr[idx]).to(dev), torch.from_numpy(Ytr[idx]).to(dev)
         opt.zero_grad()
-        nn.functional.mse_loss(model(x), y).backward()
+        pred = model(x)
+        loss = nn.functional.mse_loss(pred, y)
+        if LOSS not in (None, "mse"):
+            spec, cross = penalties(pred, y, torch.from_numpy(Wtr[idx]).to(dev))
+            if LOSS in ("spec", "both"):
+                loss = loss + spec
+            if LOSS in ("wave", "both"):
+                loss = loss + cross
+        loss.backward()
         opt.step()
     val = ((predict(data["val"][0]) - data["val"][1]) ** 2).mean()
     print(f"epoch {epoch} val_mse {val:.4f}")
     if val < best:
         best, wait = val, 0
-        torch.save(model.state_dict(), f"{MODEL}_{RUN_SEED}{'_tune' if TUNE else ''}.pt")
+        torch.save(model.state_dict(), f"{MODEL}_{RUN_SEED}{'_tune' if TUNE else ''}_{LOSS}.pt")
     else:
         wait += 1
         if wait == 10:
             break
 print("BEST_VAL", best)
-model.load_state_dict(torch.load(f"{MODEL}_{RUN_SEED}{'_tune' if TUNE else ''}.pt"))
+model.load_state_dict(torch.load(f"{MODEL}_{RUN_SEED}{'_tune' if TUNE else ''}_{LOSS}.pt"))
 report(MODEL, predict)
+
+for part in ("test", "severe"):      # amplitude-spectrum error on long stitched series
+    X, Y = data[part]
+    pred = predict(X)
+    n = len(X) // len(split[part])
+    err = np.mean([np.abs(np.abs(np.fft.rfft(pred[k:k + n], axis=0, norm="ortho"))
+                          - np.abs(np.fft.rfft(Y[k:k + n], axis=0, norm="ortho"))) ** 2
+                   for k in range(0, len(X), n)], axis=(0, 1, 2))
+    for j, t in enumerate(TARGETS):
+        print(f"{MODEL:12s} {part:6s} {t:9s} spectral_error {err[j]:.5f}")

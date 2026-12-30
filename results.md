@@ -9,7 +9,8 @@ Task: forecast 10 s ahead from 60 s of history (OpenFAST, OC4 5 MW semi-submersi
 
 Settings were chosen on validation data only.
 
-## RMSE (lower is better)
+## Model comparison: RMSE (lower is better)
+
 LSTM and TSMixer: mean ± standard deviation over 3 training seeds.
 
 | Model | Tower, normal (kN·m) | Mooring, normal (N) | Tower, severe (kN·m) | Mooring, severe (N) |
@@ -19,12 +20,43 @@ LSTM and TSMixer: mean ± standard deviation over 3 training seeds.
 | LSTM | 3416 ± 78 | 4753 ± 135 | 19883 ± 4952 | 30966 ± 3183 |
 | TSMixer | 4423 ± 51 | 6233 ± 113 | 11816 ± 443 | 30930 ± 826 |
 
-## Observations
+### Observations
 
 - Ridge is best on all four measures.
 - LSTM is better than TSMixer in normal seas. In severe seas, TSMixer is better on tower moment and the two are about equal on mooring tension.
 - Tuning improved LSTM slightly in normal seas, but its severe-sea error rose.
 - Validation data has no severe seas, so it cannot select for severe-sea performance.
+
+## Physics-guided loss experiment (TSMixer, mean of 3 seeds)
+
+All four versions use batches of 256 consecutive forecasts. Penalty weight = 1.
+
+### RMSE
+
+Severe-sea values are shown with standard deviation.
+
+| Loss | Tower, normal | Mooring, normal | Tower, severe | Mooring, severe |
+|---|---|---|---|---|
+| MSE (control) | 4802 | 7043 | 12254 ± 784 | 31011 ± 1649 |
+| + spectrum | 4885 | 7087 | 12001 ± 759 | 30417 ± 1116 |
+| + wave-load | 5573 | 7935 | 13136 ± 1117 | 31772 ± 469 |
+| + both | 5530 | 7917 | 13292 ± 1339 | 30695 ± 958 |
+
+### Spectral error
+
+| Loss | Tower, normal | Mooring, normal | Tower, severe | Mooring, severe |
+|---|---|---|---|---|
+| MSE (control) | 0.0341 | 0.0187 | 0.144 | 0.220 |
+| + spectrum | 0.0269 | 0.0138 | 0.124 | 0.211 |
+| + wave-load | 0.0409 | 0.0229 | 0.146 | 0.201 |
+| + both | 0.0357 | 0.0201 | 0.164 | 0.199 |
+
+### Observations
+
+- The spectrum penalty reduces normal-sea spectral error without a meaningful RMSE change.
+- Its severe-sea differences are within seed-to-seed variation.
+- The wave-load penalty raises RMSE. Only one weight was tried.
+- Consecutive-forecast batching is less accurate than shuffled batching.
 
 ## Limitations
 
