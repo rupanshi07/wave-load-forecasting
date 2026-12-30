@@ -1,0 +1,11 @@
+{
+  "lstm": {
+    "lr": 0.0003,
+    "hidden": 64
+  },
+  "tsmixer": {
+    "lr": 0.001,
+    "hidden": 64,
+    "blocks": 4
+  }
+}

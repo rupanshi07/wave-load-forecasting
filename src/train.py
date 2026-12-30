@@ -1,6 +1,6 @@
 """Baselines and models with run-wise splits.
 Usage: python src/train.py [lstm|tsmixer] [training seed]"""
-import re, sys
+import json, os, re, sys
 from pathlib import Path
 import numpy as np, pandas as pd, torch
 from torch import nn
@@ -10,6 +10,15 @@ from config import *
 MODEL = sys.argv[1] if len(sys.argv) > 1 else "lstm"
 RUN_SEED = int(sys.argv[2]) if len(sys.argv) > 2 else 0
 torch.manual_seed(RUN_SEED)
+TUNE = "TUNE" in os.environ        # tuning: validation only, test data is never scored
+if TUNE:
+    CFG = json.loads(os.environ["TUNE"])
+else:
+    best_file = Path("best_config.json")
+    CFG = json.loads(best_file.read_text()).get(MODEL, {}) if best_file.exists() else {}
+LR, HIDDEN, BLOCKS = CFG.get("lr", 1e-3), CFG.get("hidden", 64), CFG.get("blocks", 2)
+if not TUNE:
+    print(MODEL, "settings:", LR, HIDDEN, BLOCKS)
 COLS = INPUTS + TARGETS          # past loads are inputs too
 NT = len(TARGETS)
 
@@ -38,6 +47,8 @@ def windows(names):
 data = {k: windows(v) for k, v in split.items()}
 
 def report(name, predict):
+    if TUNE:
+        return
     for part in ("test", "severe"):
         X, Y = data[part]
         err = predict(X) - Y
@@ -51,11 +62,15 @@ report("persistence", lambda X: np.repeat(X[:, -1:, -NT:], HORIZON, axis=1))
 
 flat = lambda X: X[:, ::5].reshape(len(X), -1)
 Xtr, Ytr = data["train"]
-ridge = Ridge(alpha=1.0).fit(np.hstack([flat(Xtr), Xtr[:, -1]]), Ytr.reshape(len(Ytr), -1))
-report("ridge", lambda X: ridge.predict(np.hstack([flat(X), X[:, -1]])).reshape(-1, HORIZON, NT))
+feats = lambda X: np.hstack([flat(X), X[:, -1]])
+Xv, Yv = data["val"]
+ridge = min((Ridge(alpha=a).fit(feats(Xtr), Ytr.reshape(len(Ytr), -1)) for a in (0.01, 0.1, 1, 10, 100)),
+            key=lambda m: ((m.predict(feats(Xv)) - Yv.reshape(len(Yv), -1)) ** 2).mean())
+print("ridge alpha chosen on validation:", ridge.alpha)
+report("ridge", lambda X: ridge.predict(feats(X)).reshape(-1, HORIZON, NT))
 
 class LSTM(nn.Module):
-    def __init__(self, hidden=64):
+    def __init__(self, hidden=HIDDEN):
         super().__init__()
         self.rnn = nn.LSTM(len(COLS), hidden, 2, batch_first=True)
         self.head = nn.Linear(hidden, HORIZON * NT)
@@ -64,7 +79,7 @@ class LSTM(nn.Module):
         return out + x[:, -1:, -NT:]     # predict the change from the last value
 
 class MixerBlock(nn.Module):
-    def __init__(self, hidden=64, drop=0.1):
+    def __init__(self, hidden=HIDDEN, drop=0.1):
         super().__init__()
         n = len(COLS)
         self.n1, self.n2 = nn.LayerNorm(n), nn.LayerNorm(n)
@@ -76,7 +91,7 @@ class MixerBlock(nn.Module):
         return x + self.feat(self.n2(x))                                # mix across variables
 
 class TSMixer(nn.Module):
-    def __init__(self, blocks=2):
+    def __init__(self, blocks=BLOCKS):
         super().__init__()
         self.blocks = nn.Sequential(*[MixerBlock() for _ in range(blocks)])
         self.time_out = nn.Linear(LOOKBACK, HORIZON)
@@ -87,7 +102,7 @@ class TSMixer(nn.Module):
 
 dev = "cuda" if torch.cuda.is_available() else "cpu"
 model = {"lstm": LSTM, "tsmixer": TSMixer}[MODEL]().to(dev)
-opt = torch.optim.Adam(model.parameters(), 1e-3)
+opt = torch.optim.Adam(model.parameters(), LR)
 
 def predict(X):
     model.eval()
@@ -96,7 +111,7 @@ def predict(X):
                                for i in range(0, len(X), 512)])
 
 best, wait = np.inf, 0
-for epoch in range(50):
+for epoch in range(150):
     model.train()
     for idx in torch.randperm(len(Xtr)).split(128):
         x, y = torch.from_numpy(Xtr[idx.numpy()]).to(dev), torch.from_numpy(Ytr[idx.numpy()]).to(dev)
@@ -107,10 +122,11 @@ for epoch in range(50):
     print(f"epoch {epoch} val_mse {val:.4f}")
     if val < best:
         best, wait = val, 0
-        torch.save(model.state_dict(), f"{MODEL}_{RUN_SEED}.pt")
+        torch.save(model.state_dict(), f"{MODEL}_{RUN_SEED}{'_tune' if TUNE else ''}.pt")
     else:
         wait += 1
-        if wait == 6:
+        if wait == 10:
             break
-model.load_state_dict(torch.load(f"{MODEL}_{RUN_SEED}.pt"))
+print("BEST_VAL", best)
+model.load_state_dict(torch.load(f"{MODEL}_{RUN_SEED}{'_tune' if TUNE else ''}.pt"))
 report(MODEL, predict)
