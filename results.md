@@ -51,6 +51,7 @@ Severe-sea values are shown with standard deviation.
 | + wave-load | 0.0409 | 0.0229 | 0.146 | 0.201 |
 | + both | 0.0357 | 0.0201 | 0.164 | 0.199 |
 
+
 ### Observations
 
 - The spectrum penalty reduces normal-sea spectral error without a meaningful RMSE change.
@@ -64,3 +65,17 @@ Severe-sea values are shown with standard deviation.
 - Wind is steady, not turbulent.
 - Small tuning search. The chosen ridge alpha (0.01) is at the edge of its range.
 - Test results from the first round had been seen before tuning.
+
+## Hybrid model: ridge + LSTM correction
+
+Ridge makes the forecast and a small LSTM (32 units) learns ridge's error.
+RMSE, mean ± standard deviation over 3 training seeds.
+
+| Model | Tower, normal (kN·m) | Mooring, normal (N) | Tower, severe (kN·m) | Mooring, severe (N) |
+|---|---|---|---|---|
+| Ridge | 2554 | 3956 | 11322 | 16681 |
+| Hybrid | 2473 ± 7 | 3753 ± 6 | 11319 ± 47 | 16398 ± 12 |
+
+- Normal seas: hybrid is 3.2% (tower) and 5.1% (mooring) better than ridge.
+- Severe seas: tower is unchanged and mooring is 1.7% better.
+- The ± values show training-seed variation only, not variation between sea realisations.

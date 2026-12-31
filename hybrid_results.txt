@@ -1,0 +1,4 @@
+test   TwrBsMyt  ridge      2554   hybrid      2473 +/- 7
+test   FAIRTEN1  ridge      3956   hybrid      3753 +/- 6
+severe TwrBsMyt  ridge     11322   hybrid     11319 +/- 47
+severe FAIRTEN1  ridge     16681   hybrid     16398 +/- 12
