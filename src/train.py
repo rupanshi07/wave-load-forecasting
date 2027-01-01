@@ -1,5 +1,5 @@
 """Baselines and models with run-wise splits.
-Usage: python src/train.py [lstm|tsmixer] [training seed] [mse|spec|wave|both]
+Usage: python src/train.py [lstm|tsmixer|transformer|nhits] [training seed] [mse|spec|wave|both]
 Without the last argument, training is as before (shuffled batches, MSE)."""
 import json, os, re, sys
 from pathlib import Path
@@ -103,8 +103,43 @@ class TSMixer(nn.Module):
         h = self.time_out(self.blocks(x).transpose(1, 2)).transpose(1, 2)
         return self.feat_out(h) + x[:, -1:, -NT:]
 
+class PatchTransformer(nn.Module):
+    def __init__(self, d=HIDDEN, patch=10):
+        super().__init__()
+        self.patch = patch
+        self.embed = nn.Linear(patch * len(COLS), d)
+        self.pos = nn.Parameter(0.02 * torch.randn(LOOKBACK // patch, d))
+        layer = nn.TransformerEncoderLayer(d, 4, 2 * d, 0.1, batch_first=True, norm_first=True)
+        self.encoder = nn.TransformerEncoder(layer, 2, enable_nested_tensor=False)
+        self.head = nn.Linear(LOOKBACK // patch * d, HORIZON * NT)
+    def forward(self, x):
+        h = self.embed(x.reshape(len(x), LOOKBACK // self.patch, -1)) + self.pos
+        return self.head(self.encoder(h).flatten(1)).view(-1, HORIZON, NT) + x[:, -1:, -NT:]
+
+class NHiTS(nn.Module):
+    """Compact N-HiTS: pooled inputs, backcast residuals, interpolated forecasts."""
+    def __init__(self, width=4 * HIDDEN, pools=(10, 5, 1)):
+        super().__init__()
+        self.pools = pools
+        self.blocks = nn.ModuleList()
+        for k in pools:
+            n_in = LOOKBACK // k * len(COLS)
+            self.blocks.append(nn.Sequential(
+                nn.Linear(n_in, width), nn.ReLU(), nn.Linear(width, width), nn.ReLU(),
+                nn.Linear(width, n_in + HORIZON // k * NT)))
+    def forward(self, x):
+        rest = x.transpose(1, 2)                      # batch, variables, time
+        out = 0
+        stretch = lambda a, n: nn.functional.interpolate(a, size=n, mode="linear")
+        for k, block in zip(self.pools, self.blocks):
+            theta = block(nn.functional.max_pool1d(rest, k).flatten(1))
+            n_in = LOOKBACK // k * len(COLS)
+            rest = rest - stretch(theta[:, :n_in].view(len(x), len(COLS), -1), LOOKBACK)
+            out = out + stretch(theta[:, n_in:].view(len(x), NT, -1), HORIZON)
+        return out.transpose(1, 2) + x[:, -1:, -NT:]
+
 dev = "cuda" if torch.cuda.is_available() else "cpu"
-model = {"lstm": LSTM, "tsmixer": TSMixer}[MODEL]().to(dev)
+model = {"lstm": LSTM, "tsmixer": TSMixer, "transformer": PatchTransformer, "nhits": NHiTS}[MODEL]().to(dev)
 opt = torch.optim.Adam(model.parameters(), LR)
 
 def predict(X):
@@ -179,3 +214,14 @@ for part in ("test", "severe"):      # amplitude-spectrum error on long stitched
                    for k in range(0, len(X), n)], axis=(0, 1, 2))
     for j, t in enumerate(TARGETS):
         print(f"{MODEL:12s} {part:6s} {t:9s} spectral_error {err[j]:.5f}")
+
+import time
+model.eval()
+one = torch.from_numpy(data["test"][0][:1]).to(dev)
+with torch.no_grad():
+    for _ in range(20):
+        model(one)                   # warm up
+    start = time.perf_counter()
+    for _ in range(200):
+        model(one).cpu()
+print(f"{MODEL:12s} inference_ms {(time.perf_counter() - start) * 5:.2f}")

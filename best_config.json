@@ -7,5 +7,13 @@
     "lr": 0.001,
     "hidden": 64,
     "blocks": 4
+  },
+  "transformer": {
+    "lr": 0.0003,
+    "hidden": 64
+  },
+  "nhits": {
+    "lr": 0.0003,
+    "hidden": 128
   }
 }

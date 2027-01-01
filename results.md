@@ -92,3 +92,33 @@ model was fixed. RMSE; hybrid is the mean ± standard deviation over 3 training 
 
 - Normal seas: hybrid is 2.7% (tower) and 5.1% (mooring) better than ridge.
 - Severe seas: tower is unchanged and mooring is 1.3% better.
+
+## Transformer and N-HiTS
+
+Compact implementations (patch Transformer, simplified N-HiTS), tuned on validation only.
+RMSE, mean ± sample standard deviation over 3 training seeds.
+
+| Model | Tower, normal (kN·m) | Mooring, normal (N) | Tower, severe (kN·m) | Mooring, severe (N) |
+|---|---|---|---|---|
+| Transformer | 3175 ± 38 | 4084 ± 76 | 9568 ± 213 | 16476 ± 465 |
+| N-HiTS | 4139 ± 21 | 4995 ± 40 | 12606 ± 454 | 19589 ± 433 |
+
+### Transformer on the 8 new runs
+
+| Model | Tower, normal | Mooring, normal | Tower, severe | Mooring, severe |
+|---|---|---|---|---|
+| Ridge | 2559 | 3972 | 11281 | 15953 |
+| Hybrid | 2491 | 3771 | 11288 | 15748 |
+| Transformer | 3115 ± 32 | 4060 ± 80 | 9338 ± 207 | 15341 ± 396 |
+
+Peak MAE on the new runs:
+
+| Model | Tower, normal | Mooring, normal | Tower, severe | Mooring, severe |
+|---|---|---|---|---|
+| Ridge | 2059 | 3633 | 9082 | 20767 |
+| Transformer | 2536 | 3402 | 9110 | 22033 |
+
+- The Transformer lowers severe-sea tower RMSE by 17% against ridge.
+- It is worse than ridge and the hybrid in normal seas.
+- It does not improve severe-sea peak errors.
+- N-HiTS does not beat ridge on any RMSE measure.

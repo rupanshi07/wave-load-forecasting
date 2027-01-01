@@ -3,7 +3,9 @@ import csv, itertools, json, os, subprocess, sys
 from pathlib import Path
 
 GRID = {"lstm": {"lr": [1e-3, 3e-4], "hidden": [64, 128]},
-        "tsmixer": {"lr": [1e-3, 3e-4], "hidden": [64, 128], "blocks": [2, 4]}}
+        "tsmixer": {"lr": [1e-3, 3e-4], "hidden": [64, 128], "blocks": [2, 4]},
+        "transformer": {"lr": [1e-3, 3e-4], "hidden": [64, 128]},
+        "nhits": {"lr": [1e-3, 3e-4], "hidden": [64, 128]}}
 LOG = Path("tuning.csv")
 
 done = {}

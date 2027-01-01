@@ -10,3 +10,11 @@ tsmixer,"{""lr"": 0.0003, ""hidden"": 64, ""blocks"": 2}",0.058435693
 tsmixer,"{""lr"": 0.0003, ""hidden"": 64, ""blocks"": 4}",0.0485347
 tsmixer,"{""lr"": 0.0003, ""hidden"": 128, ""blocks"": 2}",0.060085822
 tsmixer,"{""lr"": 0.0003, ""hidden"": 128, ""blocks"": 4}",0.049587827
+transformer,"{""lr"": 0.001, ""hidden"": 64}",0.025003484
+transformer,"{""lr"": 0.001, ""hidden"": 128}",0.02702413
+transformer,"{""lr"": 0.0003, ""hidden"": 64}",0.022864811
+transformer,"{""lr"": 0.0003, ""hidden"": 128}",0.02448848
+nhits,"{""lr"": 0.001, ""hidden"": 64}",0.044510264
+nhits,"{""lr"": 0.001, ""hidden"": 128}",0.04554605
+nhits,"{""lr"": 0.0003, ""hidden"": 64}",0.038568582
+nhits,"{""lr"": 0.0003, ""hidden"": 128}",0.03838724
