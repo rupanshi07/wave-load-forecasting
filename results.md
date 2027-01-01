@@ -122,3 +122,25 @@ Peak MAE on the new runs:
 - It is worse than ridge and the hybrid in normal seas.
 - It does not improve severe-sea peak errors.
 - N-HiTS does not beat ridge on any RMSE measure.
+
+## Feature removal (RMSE)
+
+Each input group is set to zero and the model retrained. Transformer: mean of 3 seeds.
+
+| Model | Removed | Tower, normal | Mooring, normal | Tower, severe | Mooring, severe |
+|---|---|---|---|---|---|
+| Ridge | nothing | 2554 | 3956 | 11323 | 16682 |
+| Ridge | waves | 2927 | 4274 | 9308 | 15760 |
+| Ridge | wind | 2558 | 3961 | 11349 | 16521 |
+| Ridge | motions | 3842 | 5015 | 13809 | 20401 |
+| Ridge | past loads | 2642 | 4304 | 11347 | 17432 |
+| Transformer | nothing | 3175 | 4084 | 9568 | 16476 |
+| Transformer | waves | 3179 | 4144 | 9877 | 16893 |
+| Transformer | wind | 3203 | 4044 | 9808 | 15882 |
+| Transformer | motions | 3686 | 4599 | 10140 | 19260 |
+| Transformer | past loads | 3691 | 4575 | 10588 | 15983 |
+
+- Platform motions are the most important input group.
+- Removing wave elevation helps ridge in severe seas and hurts it in normal seas.
+- The Transformer's severe-sea tower advantage over ridge disappears when ridge has no wave input.
+- Wind is steady in this dataset, so its removal result is not general.

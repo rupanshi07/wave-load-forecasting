@@ -1,0 +1,11 @@
+model       removed       normal_tower  normal_moor  severe_tower  severe_moor
+ridge       nothing               2554         3956         11323        16682
+ridge       waves                 2927         4274          9308        15760
+ridge       wind                  2558         3961         11349        16521
+ridge       motions               3842         5015         13809        20401
+ridge       past_loads            2642         4304         11347        17432
+transformer nothing               3175         4084          9568        16476
+transformer waves                 3179         4144          9877        16893
+transformer wind                  3203         4044          9808        15882
+transformer motions               3686         4599         10140        19260
+transformer past_loads            3691         4575         10588        15983
