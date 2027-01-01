@@ -28,6 +28,11 @@ def windows(names):
             Y.append(a[i + LOOKBACK:i + LOOKBACK + HORIZON, -NT:])
     return np.stack(X), np.stack(Y)
 
+final = {p.stem: pd.read_csv(p) for p in sorted(Path("final_data").glob("*.csv"))}
+if final:                  # new runs, used for scoring only
+    runs.update(final)
+    split["new_normal"] = [n for n in final if float(re.search(r"hs([\d.]+)_", n)[1]) < SEVERE_HS]
+    split["new_severe"] = [n for n in final if n not in split["new_normal"]]
 data = {k: windows(v) for k, v in split.items()}
 (Xtr, Ytr), (Xv, Yv) = data["train"], data["val"]
 feats = lambda X: np.hstack([X[:, ::5].reshape(len(X), -1), X[:, -1]])
@@ -62,7 +67,7 @@ def predict(model, part):
 def rmse(pred, part):
     return np.sqrt(((pred - data[part][1]) ** 2).mean((0, 1))) * sd[-NT:]
 
-results = {"test": [], "severe": []}
+results = {k: [] for k in data if k not in ("train", "val")}
 for s in (0, 1, 2):
     torch.manual_seed(s)
     model = Corrector().to(dev)
@@ -96,7 +101,7 @@ lines = []
 for part, values in results.items():
     values = np.array(values)
     for j, t in enumerate(TARGETS):
-        lines.append(f"{part:6s} {t:9s} ridge {rmse(base[part], part)[j]:9.0f}"
+        lines.append(f"{part:10s} {t:9s} ridge {rmse(base[part], part)[j]:9.0f}"
                      f"   hybrid {values[:, j].mean():9.0f} +/- {values[:, j].std():.0f}")
 print("\nRESULT (RMSE)\n" + "\n".join(lines))
 Path("hybrid_results.txt").write_text("\n".join(lines))

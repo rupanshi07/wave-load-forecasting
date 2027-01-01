@@ -79,3 +79,16 @@ RMSE, mean ± standard deviation over 3 training seeds.
 - Normal seas: hybrid is 3.2% (tower) and 5.1% (mooring) better than ridge.
 - Severe seas: tower is unchanged and mooring is 1.7% better.
 - The ± values show training-seed variation only, not variation between sea realisations.
+
+## Final test on new data
+
+8 new runs (wave seeds 5 and 6 at Hs 2, 4, 5 and 7 m), created after the hybrid
+model was fixed. RMSE; hybrid is the mean ± standard deviation over 3 training seeds.
+
+| Model | Tower, normal (kN·m) | Mooring, normal (N) | Tower, severe (kN·m) | Mooring, severe (N) |
+|---|---|---|---|---|
+| Ridge | 2559 | 3972 | 11280 | 15952 |
+| Hybrid | 2491 ± 6 | 3771 ± 5 | 11288 ± 61 | 15748 ± 29 |
+
+- Normal seas: hybrid is 2.7% (tower) and 5.1% (mooring) better than ridge.
+- Severe seas: tower is unchanged and mooring is 1.3% better.
